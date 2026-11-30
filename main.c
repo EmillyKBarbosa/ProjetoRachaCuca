@@ -1,145 +1,197 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-#include "racha_cuca.h"
-
-#define STB_IMAGE_IMPLEMENTATION
-#include "stb_image.h"
-
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#include "stb_image_write.h"
-
-void salvar_imagem_tabuleiro(const Tabuleiro *t, unsigned char *img_orig, 
-                             int larg_orig, int larg_peca, int alt_peca, 
-                             const char *nome_arquivo) {
-    int N = t->N;
-    int larg_util = larg_peca * N;
-    int alt_util = alt_peca * N;
-    int total_bytes = larg_util * alt_util * 3;
-
-    unsigned char *buffer = (unsigned char *)malloc(total_bytes);
-    if (!buffer) return;
-
-    for (int i = 0; i < total_bytes; i++) {
-        buffer[i] = 255;
-    }
-
-    for (int lin_dest = 0; lin_dest < N; lin_dest++) {
-        for (int col_dest = 0; col_dest < N; col_dest++) {
-            int id_peca = t->grade[lin_dest][col_dest];
-            if (id_peca == -1) continue;
-
-            int lin_orig = id_peca / N;
-            int col_orig = id_peca % N;
-
-            for (int y = 0; y < alt_peca; y++) {
-                for (int x = 0; x < larg_peca; x++) {
-                    int orig_x = col_orig * larg_peca + x;
-                    int orig_y = lin_orig * alt_peca + y;
-
-                    int dest_x = col_dest * larg_peca + x;
-                    int dest_y = lin_dest * alt_peca + y;
-
-                    int idx_orig = (orig_y * larg_orig + orig_x) * 3;
-                    int idx_dest = (dest_y * larg_util + dest_x) * 3;
-
-                    buffer[idx_dest]     = img_orig[idx_orig];
-                    buffer[idx_dest + 1] = img_orig[idx_orig + 1];
-                    buffer[idx_dest + 2] = img_orig[idx_orig + 2];
-                }
-            }
-        }
-    }
-
-    stbi_write_png(nome_arquivo, larg_util, alt_util, 3, buffer, larg_util * 3);
-    free(buffer);
-}
-
-Direcao inverter_direcao(Direcao d) {
-    if (d == CIMA)     return BAIXO;
-    if (d == BAIXO)    return CIMA;
-    if (d == ESQUERDA) return DIREITA;
-    return ESQUERDA;
-}
+#include "raylib.h"
+#include "rachacuca.h"
 
 const char* nome_direcao(Direcao d) {
-    if (d == CIMA)     return "CIMA";
-    if (d == BAIXO)    return "BAIXO";
-    if (d == ESQUERDA) return "ESQUERDA";
-    return "DIREITA";
+    if (d == CIMA)     return "Vazio para CIMA";
+    if (d == BAIXO)    return "Vazio para BAIXO";
+    if (d == ESQUERDA) return "Vazio para ESQUERDA";
+    return "Vazio para DIREITA";
 }
 
 int main() {
     srand((unsigned int)time(NULL));
 
     char caminho[256];
-    int N, passos_embaralhar;
+    int N;
 
-    printf("=== PROJETO RACHA CUCA (SIN 216 - UFV) ===\n");
-    printf("Digite o nome da imagem (ex: lena.png): ");
+    printf(" === SIMULADOR RACHA CUCA (SIN 216 - UFV) ===\n");
+    printf("Digite o nome da imagem (ex: caobobo.jpg): ");
     scanf("%255s", caminho);
 
-    printf("Digite o tamanho N do tabuleiro (2 a 6): ");
+    printf("Digite o tamanho N do tabuleiro(min 2 max 6): ");
     scanf("%d", &N);
-
+.\racha_cuca.exe
+   
     if (N < 2 || N > MAX_SUP) {
-        printf("Erro: Tamanho N invalido! Deve ser entre 2 e %d.\n", MAX_SUP);
+        printf("Erro: N deve estar entre 2 e %d.\n", MAX_SUP);
         return 1;
     }
 
-    int larg_orig, alt_orig, canais;
-    unsigned char *img_orig = stbi_load(caminho, &larg_orig, &alt_orig, &canais, 3);
-    if (img_orig == NULL) {
-        printf("Erro: Nao foi possivel abrir a imagem '%s'.\n", caminho);
+   
+    if (!FileExists(caminho)) {
+        printf("Erro: Arquivo de imagem '%s' nao encontrado!\n", caminho);
         return 1;
     }
-
-    int larg_peca = larg_orig / N;
-    int alt_peca = alt_orig / N;
-    if (larg_peca < 1 || alt_peca < 1) {
-        printf("Erro: Imagem pequena demais para N = %d.\n", N);
-        stbi_image_free(img_orig);
-        return 1;
-    }
-
-    printf("\nImagem carregada: %dx%d | Area util: %dx%d | Peca: %dx%d\n",
-           larg_orig, alt_orig, larg_peca * N, alt_peca * N, larg_peca, alt_peca);
 
     Tabuleiro tab;
     inicializar_tabuleiro(&tab, N);
+    embaralhar_tabuleiro(&tab, N * 5);
 
-   salvar_imagem_tabuleiro(&tab, img_orig, larg_orig, larg_peca, alt_peca, "ImagensAparecer/00_estado_inicial_ordenado.png");
-
-    passos_embaralhar = N * 4;
-    embaralhar_tabuleiro(&tab, passos_embaralhar);
-
-    printf("\n--- TABULEIRO EMBARALHADO (%d movimentos) ---\n", tab.qtd_mov);
-    imprimir_tabuleiro_texto(&tab);
-    executar_testes_integridade(&tab);
-    salvar_imagem_tabuleiro(&tab, img_orig, larg_orig, larg_peca, alt_peca, "ImagensAparecer/01_embaralhado.png");
-
-    printf("\n--- INICIANDO SOLUCAO PASSO A PASSO ---\n");
-    int passo_atual = 1;
-
-    for (int i = tab.qtd_mov - 1; i >= 0; i--) {
-        Direcao mov_inverso = inverter_direcao(tab.historico[i]);
-        
-        mover_vazio(&tab, mov_inverso);
-
-        printf("Passo %02d: Mover espaco vazio para %s\n", passo_atual, nome_direcao(mov_inverso));
-        imprimir_tabuleiro_texto(&tab);
-
-        char nome_saida[100];
-       sprintf(nome_saida, "ImagensAparecer/passo_%03d.png", passo_atual);
-        salvar_imagem_tabuleiro(&tab, img_orig, larg_orig, larg_peca, alt_peca, nome_saida);
-
-        passo_atual++;
+    if (!executar_testes_integridade(&tab)) {
+        printf("Erro critico de integridade no tabuleiro!\n");
+        return 1;
     }
 
-    printf("=== QUEBRA-CABECA RESOLVIDO COM SUCESSO! ===\n");
-    executar_testes_integridade(&tab);
-printf("Confira todas as imagens geradas passo a passo dentro da pasta 'ImagensAparecer/'.\n");
+   
+    const int TAM_TABULEIRO_TELA = 600;
+    const int ALTURA_CABECALHO = 80;
+    const int ALTURA_RODAPE = 50;
+    const int LARGURA_JANELA = TAM_TABULEIRO_TELA;
+    const int ALTURA_JANELA = TAM_TABULEIRO_TELA + ALTURA_CABECALHO + ALTURA_RODAPE;
 
-    stbi_image_free(img_orig);
+    InitWindow(LARGURA_JANELA, ALTURA_JANELA, "Racha Cuca"); //Essa função basicamente te livra de escrever 500 codigos pra pedir 
+    //que o windows abra uma janela e pinte pixel por pixel,  a funçao faz isso sozinha enja joga na placa de video
+    SetTargetFPS(60);
+
+    Texture2D textura = LoadTexture(caminho); //Qndo escolhe a foto essa função le o arquivo e ja manda a imagem pronta direto pra memoria da placa de video
+    int larg_peca_orig = textura.width / N;
+    int alt_peca_orig = textura.height / N;
+
+    int tam_celula_tela = TAM_TABULEIRO_TELA / N;
+
+    int resolvendo_auto = 0;
+    float temporizador_passo = 0.0f;
+    const float INTERVALO_PASSO = 0.35f; 
+    char status_texto[128] = "Clique na peca vizinha ao vazio ou use as SETAS para jogar!";
+
+    while (!WindowShouldClose()) {
+       
+        if (IsKeyPressed(KEY_SPACE) && !tabuleiro_resolvido(&tab)) {
+            resolvendo_auto = !resolvendo_auto;
+            temporizador_passo = 0.0f;
+            if (resolvendo_auto) {
+                sprintf(status_texto, "Resolvendo passo a passo... (%d movimentos restantes)", tab.qtd_mov);
+            } else {
+                sprintf(status_texto, "Resolucao pausada. Continue jogando ou aperte ESPACO.");
+            }
+        }
+
+      
+        if (IsKeyPressed(KEY_E)) {
+            resolvendo_auto = 0;
+            embaralhar_tabuleiro(&tab, N * 5);
+            sprintf(status_texto, "Tabuleiro embaralhado! (%d movimentos para resolver)", tab.qtd_mov);
+        }
+
+        if (resolvendo_auto) {
+            temporizador_passo += GetFrameTime();
+            if (temporizador_passo >= INTERVALO_PASSO) {
+                temporizador_passo = 0.0f;
+
+                if (tab.qtd_mov > 0) {
+                  
+                    Direcao ultimo = tab.historico[tab.qtd_mov - 1];
+                    tab.qtd_mov--;
+                    Direcao inverso = direcao_oposta(ultimo);
+                    mover_vazio(&tab, inverso, 0);
+
+                    sprintf(status_texto, "Passo: %s (Faltam %d)", nome_direcao(inverso), tab.qtd_mov);
+                }
+
+                if (tab.qtd_mov == 0 || tabuleiro_resolvido(&tab)) {
+                    resolvendo_auto = 0;
+                    sprintf(status_texto, "PARABENS! Imagem reconstruida com sucesso!");
+                }
+            }
+        } else {
+            
+            int moveu = 0;
+            Direcao dir_jogada;
+
+            if (IsKeyPressed(KEY_UP))    { dir_jogada = BAIXO;    moveu = mover_vazio(&tab, dir_jogada, 1); }
+            if (IsKeyPressed(KEY_DOWN))  { dir_jogada = CIMA;     moveu = mover_vazio(&tab, dir_jogada, 1); }
+            if (IsKeyPressed(KEY_LEFT))  { dir_jogada = DIREITA;  moveu = mover_vazio(&tab, dir_jogada, 1); }
+            if (IsKeyPressed(KEY_RIGHT)) { dir_jogada = ESQUERDA; moveu = mover_vazio(&tab, dir_jogada, 1); }
+
+          if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+                Vector2 mouse = GetMousePosition();
+                if (mouse.y >= ALTURA_CABECALHO && mouse.y < ALTURA_CABECALHO + TAM_TABULEIRO_TELA) {
+                    int col_clicada = (int)(mouse.x / tam_celula_tela);
+                    int lin_clicada = (int)((mouse.y - ALTURA_CABECALHO) / tam_celula_tela);
+
+                   
+                    if (lin_clicada == tab.linha_vazia - 1 && col_clicada == tab.coluna_vazia) {
+                        moveu = mover_vazio(&tab, CIMA, 1);
+                    } else if (lin_clicada == tab.linha_vazia + 1 && col_clicada == tab.coluna_vazia) {
+                        moveu = mover_vazio(&tab, BAIXO, 1);
+                    } else if (lin_clicada == tab.linha_vazia && col_clicada == tab.coluna_vazia - 1) {
+                        moveu = mover_vazio(&tab, ESQUERDA, 1);
+                    } else if (lin_clicada == tab.linha_vazia && col_clicada == tab.coluna_vazia + 1) {
+                        moveu = mover_vazio(&tab, DIREITA, 1);
+                    }
+                }
+            }
+
+            if (moveu) {
+                if (tabuleiro_resolvido(&tab)) {
+                    sprintf(status_texto, "PARABENS! Voce montou o Racha Cuca!");
+                } else {
+                    sprintf(status_texto, "Jogada valida! Distancia atual da solucao: %d passos", tab.qtd_mov);
+                }
+            }
+        }
+
+  
+        BeginDrawing();
+        ClearBackground(RAYWHITE);
+        DrawRectangle(0, 0, LARGURA_JANELA, ALTURA_CABECALHO, (Color){30, 41, 59, 255});
+        DrawText(TextFormat("Tabuleiro %dx%d | Arquivo: %s", N, N, caminho), 15, 12, 20, WHITE);
+        DrawText(status_texto, 15, 45, 16, (Color){148, 163, 184, 255});
+
+      
+        for (int lin = 0; lin < N; lin++) {
+            for (int col = 0; col < N; col++) {
+                int id_peca = tab.grade[lin][col];
+                Rectangle destino = {
+                    (float)(col * tam_celula_tela),
+                    (float)(ALTURA_CABECALHO + lin * tam_celula_tela),
+                    (float)tam_celula_tela,
+                    (float)tam_celula_tela
+                };
+
+                if (id_peca == -1) {
+                   
+                    DrawRectangleRec(destino, WHITE);
+                } else {
+                    int orig_lin = id_peca / N;
+                    int orig_col = id_peca % N;
+
+                    Rectangle origem = {
+                        (float)(orig_col * larg_peca_orig),
+                        (float)(orig_lin * alt_peca_orig),
+                        (float)larg_peca_orig,
+                        (float)alt_peca_orig
+                    };
+
+                    DrawTexturePro(textura, origem, destino, (Vector2){0, 0}, 0.0f, WHITE); //É o "cortador" inteligente das peças. Em vez de criar vários arquivos de imagem separados para cada pecinha, o jogo pega a imagem inteira na memória e só "recorta"
+                }
+
+               
+                DrawRectangleLinesEx(destino, 2.0f, BLACK);
+            }
+        }
+
+        int y_rodape = ALTURA_CABECALHO + TAM_TABULEIRO_TELA;
+        DrawRectangle(0, y_rodape, LARGURA_JANELA, ALTURA_RODAPE, (Color){241, 245, 249, 255});
+        DrawText("[MOUSE / SETAS] Mover peca   |   [ESPACO] Resolver Passo a Passo   |   [E] Embaralhar", 15, y_rodape + 17, 14, DARKGRAY);
+
+        EndDrawing();
+    }
+
+    UnloadTexture(textura);
+    CloseWindow();
     return 0;
 }
